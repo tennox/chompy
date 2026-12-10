@@ -50,6 +50,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import com.jeffarese.rexmobile.rex.ControlConnection
 import com.jeffarese.rexmobile.rex.StreamState
 import com.jeffarese.rexmobile.terminal.RemoteTerminal
 import okhttp3.OkHttpClient
@@ -285,11 +286,18 @@ class AppModel(
     fun connection(hostId: String): HostConnection? = _connections.value.firstOrNull { it.id == hostId }
 
     /**
+     * The host a pane request names: the per-install id the app's own notifications carry, or the
+     * server URL an external caller sends (it cannot know the local id) — [ControlConnection.isSameServer].
+     */
+    fun connectionFor(idOrUrl: String): HostConnection? =
+        connection(idOrUrl) ?: _connections.value.firstOrNull { ControlConnection.isSameServer(it.config.url, idOrUrl) }
+
+    /**
      * Where a pane is, as a terminal screen opens it, once its host has said: opened from a
      * notification, the app may still be connecting. Null if it doesn't turn up in [timeoutMs].
      */
     suspend fun paneTarget(hostId: String, sessionId: String, blockId: String, timeoutMs: Long = 15_000): Target? {
-        val host = connection(hostId) ?: return null
+        val host = connectionFor(hostId) ?: return null
         host.connect()
         return withTimeoutOrNull(timeoutMs) {
             host.state.map { st -> st.views[sessionId]?.windows?.firstOrNull { w -> w.blocks.any { it.blockId == blockId } } }

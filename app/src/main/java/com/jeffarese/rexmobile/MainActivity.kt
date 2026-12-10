@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.PredictiveBackHandler
@@ -61,9 +62,16 @@ private sealed interface Screen {
     data class Terminal(val target: Target) : Screen
 }
 
-/** A pane to open, from a notification's tap. */
+/** A pane to open, from a notification's tap or an external launcher intent. */
 private data class PaneRequest(val hostId: String, val sessionId: String, val blockId: String)
 
+/**
+ * The open-pane contract: action [Notifier.ACTION_OPEN_PANE] with `host_id`/`session_id`/`block_id`,
+ * on the exported MainActivity (an explicit intent — the manifest registers no filter for this
+ * action). `host_id` is the host's per-install id when the app itself fires the intent; an external
+ * caller (Robbi's "Open in Rex", `adb shell am start`) cannot know that id and sends the host's
+ * server URL instead, which [AppModel.paneTarget] resolves to the same host.
+ */
 private fun Intent.paneRequest(): PaneRequest? {
     if (action != Notifier.ACTION_OPEN_PANE) return null
     return PaneRequest(
@@ -255,6 +263,14 @@ class MainActivity : ComponentActivity() {
                             if (target != null) {
                                 back = false
                                 stack = listOf(Screen.Home, Screen.Terminal(target))
+                            } else {
+                                // Silent failure is how a bad host_id used to look like a dead tap:
+                                // say what could not be found instead.
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Pane not found: ${request.sessionId} / ${request.blockId}",
+                                    Toast.LENGTH_LONG,
+                                ).show()
                             }
                             paneRequest = null
                         }

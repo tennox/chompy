@@ -221,6 +221,24 @@ class ControlConnection(
             if (url.startsWith("https://", ignoreCase = true) && ':' !in url.substringAfter("://").substringAfterLast(']')) {
                 listOf(url, "$url:7297")
             } else listOf(url)
+
+        /**
+         * Whether two addresses name the same server. An external caller (a launcher intent) can only
+         * name a host by its server URL, never by the app's per-install id, and it may spell scheme or
+         * the tailnet `:7297` differently than the saved entry — so identity is the normalized address,
+         * with the [urlsToTry] variants and the scheme treated as one server's spelling variants.
+         */
+        fun isSameServer(saved: String, given: String): Boolean {
+            val a = runCatching { normalizeHostUrl(saved) }.getOrNull() ?: return false
+            val b = runCatching { normalizeHostUrl(given) }.getOrNull() ?: return false
+            if (urlsToTry(a).any { it.equals(b, ignoreCase = true) }) return true
+            if (urlsToTry(b).any { it.equals(a, ignoreCase = true) }) return true
+            // Same authority, any scheme: the tailnet listener is plain http while an address typed
+            // without a scheme normalizes to https, and both spell one server.
+            val authority = { u: String -> u.substringAfter("://").lowercase() }
+            return urlsToTry(a).any { authority(it) == authority(b) } ||
+                urlsToTry(b).any { authority(it) == authority(a) }
+        }
     }
 }
 
