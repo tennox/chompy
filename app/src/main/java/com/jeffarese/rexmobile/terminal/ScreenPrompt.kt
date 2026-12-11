@@ -333,12 +333,18 @@ object ScreenReader {
      * @param lines the visible screen, top to bottom, without trailing spaces.
      * @param cursorRow the cursor's row in [lines].
      */
-    fun read(lines: List<String>, cursorRow: Int): ScreenInfo = read(lines, cursorRow, null, lines.maxOfOrNull { it.length } ?: 0, null)
+    fun read(lines: List<String>, cursorRow: Int, detectCommands: Boolean = true): ScreenInfo =
+        read(lines, cursorRow, null, lines.maxOfOrNull { it.length } ?: 0, detectCommands, null)
 
-    /** Reads the emulator's visible screen. Call it on the thread that feeds the emulator. */
-    fun read(emulator: TerminalEmulator): ScreenInfo {
+    /**
+     * Reads the emulator's visible screen. Call it on the thread that feeds the emulator.
+     *
+     * @param detectCommands whether to look for commands to offer for copying, which reads every
+     *   line of the screen and the history above it; off, the read leaves none to offer.
+     */
+    fun read(emulator: TerminalEmulator, detectCommands: Boolean = true): ScreenInfo {
         val lines = visibleLines(emulator)
-        val info = read(lines, emulator.cursorRow, cursorLine(emulator), emulator.mColumns) { row, index -> styleAt(emulator, row, index) }
+        val info = read(lines, emulator.cursorRow, cursorLine(emulator), emulator.mColumns, detectCommands) { row, index -> styleAt(emulator, row, index) }
             .copy(fullscreen = emulator.isAlternateBufferActive && emulator.isMouseTrackingActive)
         return if (info.fyi == null && info.claudeInput != null) info.copy(fyi = fyiAbove(emulator, lines)) else info
     }
@@ -368,7 +374,14 @@ object ScreenReader {
      * @param columns the screen's width.
      * @param style the style of the cell that holds character [index] of row [row], when known.
      */
-    private fun read(lines: List<String>, cursorRow: Int, cursorLine: String?, columns: Int, style: ((row: Int, index: Int) -> Long)?): ScreenInfo {
+    private fun read(
+        lines: List<String>,
+        cursorRow: Int,
+        cursorLine: String?,
+        columns: Int,
+        detectCommands: Boolean,
+        style: ((row: Int, index: Int) -> Long)?,
+    ): ScreenInfo {
         val rows = lines.map(::Row)
         val end = rows.indexOfLast { !it.blank }
         if (end < 0) return ScreenInfo()
@@ -386,7 +399,7 @@ object ScreenReader {
             claudeInput = box?.let { inputOf(rows, it, style) },
             fyi = fyi,
             survey = box?.let { surveyOf(rows, fyi?.screenRow ?: it.first, style) },
-            detectedCommands = CommandDetector.findCommands(lines, columns),
+            detectedCommands = if (detectCommands) CommandDetector.findCommands(lines, columns) else emptyList(),
         )
     }
 

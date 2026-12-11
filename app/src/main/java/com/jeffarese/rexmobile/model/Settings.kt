@@ -141,6 +141,12 @@ class Settings(context: Context, private val prefs: SharedPreferences) {
     /** Say why when scrolling Claude in fullscreen lags. The note's "Don't show again" turns it off, and Settings back on. */
     val scrollLagNote = bool(SCROLL_LAG_NOTE, true)
 
+    /**
+     * Offer the commands the screen shows for copying in one tap. A detector that guesses wrong is
+     * in the way, so it can be turned off: the screen isn't read for commands and no pill shows.
+     */
+    val commandCopy = bool(COMMAND_COPY, true)
+
     val homeGrouping = Setting(
         prefs.getString(HOME_GROUPING, null)?.let { s -> HomeGrouping.entries.firstOrNull { it.name == s } } ?: HomeGrouping.SPACES,
     ) { prefs.edit().putString(HOME_GROUPING, it.name).apply() }
@@ -212,6 +218,7 @@ class Settings(context: Context, private val prefs: SharedPreferences) {
         const val WATCH_IN_BACKGROUND = "watch_in_background"
         const val LAG_NOTE_DISMISSED = "scroll_lag_note_dismissed"
         const val SCROLL_LAG_NOTE = "scroll_lag_note"
+        const val COMMAND_COPY = "command_copy"
         const val HOME_GROUPING = "home_grouping"
         const val HOME_SHOW_SPACES = "home_show_spaces"
         const val HOME_SHOW_PATHS = "home_show_paths"

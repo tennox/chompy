@@ -92,6 +92,17 @@ class CommandDetectorTest {
     }
 
     @Test
+    fun screenReaderOffersNoCommandsWhenDetectionIsOff() {
+        val lines = listOf(
+            "Everything is ready. Run:",
+            "  brew install ffmpeg",
+            "",
+        )
+        val info = ScreenReader.read(lines, cursorRow = 2, detectCommands = false)
+        assertTrue("expected no commands with detection off, got ${info.detectedCommands}", info.detectedCommands.isEmpty())
+    }
+
+    @Test
     fun copyablePromptContextStripsBashCommandHeader() {
         assertEquals(
             "git push origin main",

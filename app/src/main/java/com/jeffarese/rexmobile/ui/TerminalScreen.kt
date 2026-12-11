@@ -333,6 +333,8 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit) {
     val lagNoteDismissed = blockId in dismissedBlocks
     val scrollLagged by (terminal?.scrollLagged ?: NOT_LAGGED).collectAsState()
     val lagNoteOn by settings.scrollLagNote.flow.collectAsState()
+    // Settings can turn the Copy pill off; the pill and its sheet go with it, between screen reads.
+    val commandCopy by settings.commandCopy.flow.collectAsState()
 
     // Once Claude's footer has shown, keep its strip: hiding it whenever the footer scrolls away
     // would resize a phone-sized terminal, and the redraw could bring the footer straight back.
@@ -565,7 +567,7 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit) {
             LaunchedEffect(topCommand) {
                 if (topCommand != null && topCommand != dismissedCommand) dismissedCommand = null
             }
-            val showCommandPill = live && !syncing && detectedCommands.isNotEmpty() &&
+            val showCommandPill = commandCopy && live && !syncing && detectedCommands.isNotEmpty() &&
                 topCommand != dismissedCommand &&
                 info.value.prompt == null && info.value.survey == null && info.value.fyi == null &&
                 commandsOverlay.content == null
@@ -636,7 +638,7 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit) {
     }
 
     linksDialog?.let { links -> LinksDialog(links, context, onDismiss = { linksDialog = null }) }
-    if (commandsSheet && info.value.detectedCommands.isNotEmpty()) {
+    if (commandsSheet && commandCopy && info.value.detectedCommands.isNotEmpty()) {
         DetectedCommandsSheet(
             commands = info.value.detectedCommands,
             onCopy = ::copyCommand,

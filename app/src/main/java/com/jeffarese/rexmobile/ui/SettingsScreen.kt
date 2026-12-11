@@ -197,6 +197,7 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit, onHosts: () -> Unit, onS
     val keepScreenOn by settings.keepScreenOn.flow.collectAsState()
     val haptics by settings.haptics.flow.collectAsState()
     val lagNote by settings.scrollLagNote.flow.collectAsState()
+    val commandCopy by settings.commandCopy.flow.collectAsState()
     val hiddenKeys by settings.hiddenKeys.flow.collectAsState()
     val keyOrder by settings.keyOrder.flow.collectAsState()
     val stripItems by settings.stripItems.flow.collectAsState()
@@ -300,6 +301,12 @@ fun SettingsScreen(model: AppModel, onBack: () -> Unit, onHosts: () -> Unit, onS
                         "When scrolling Claude in fullscreen waits on the network, a note says why",
                         lagNote,
                     ) { settings.scrollLagNote.value = it }
+                    Divider()
+                    SwitchRow(
+                        "Copy commands",
+                        "Offer commands the screen shows in a one-tap Copy pill. Off, the screen isn't read for them.",
+                        commandCopy,
+                    ) { settings.commandCopy.value = it }
                 }
             }
 

@@ -119,6 +119,11 @@ class RemoteTerminal(
     val sessionId: String,
     val blockId: String,
     http: OkHttpClient,
+    /**
+     * Whether to read the screen for commands to offer for copying. Asked on each read, so turning
+     * the setting off stops the work and the pill at once, without waiting for the terminal to close.
+     */
+    private val detectCommands: () -> Boolean = { true },
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -235,7 +240,9 @@ class RemoteTerminal(
         // Not from a frame half drawn: it is whole within SYNC_UPDATE_TIMEOUT_MS.
         if (session.isUpdateHeld) return@Runnable scheduleScreenRead()
         val emulator = session.emulator
-        if (phase == Phase.LIVE && streamLive && emulator != null) publishScreenInfo(withFyiSoFar(ScreenReader.read(emulator)))
+        if (phase == Phase.LIVE && streamLive && emulator != null) {
+            publishScreenInfo(withFyiSoFar(ScreenReader.read(emulator, detectCommands = detectCommands())))
+        }
     }
 
     private val sessionClient = SessionClient { view }

@@ -316,7 +316,7 @@ class AppModel(
             if (t.host === host) return t.also { if (it.paused && foreground) it.resume() }
             terminals.remove(blockId)?.close()
         }
-        val t = RemoteTerminal(host, sessionId, blockId, http)
+        val t = RemoteTerminal(host, sessionId, blockId, http, detectCommands = { settings.commandCopy.value })
         terminals[blockId] = t
         t.start()
         while (terminals.size > MAX_TERMINALS) {
