@@ -303,7 +303,9 @@ class AppModel(
         return withTimeoutOrNull(timeoutMs) {
             host.state.map { st -> st.views[sessionId]?.windows?.firstOrNull { w -> w.blocks.any { it.blockId == blockId } } }
                 .first { it != null }
-                ?.let { Target(hostId, sessionId, it.windowId, blockId) }
+                // The LOCAL host id, not the caller's spelling: an external caller sends the server
+                // URL as host_id, and TerminalScreen resolves a target's host by id (connection()).
+                ?.let { Target(host.id, sessionId, it.windowId, blockId) }
         }
     }
 
