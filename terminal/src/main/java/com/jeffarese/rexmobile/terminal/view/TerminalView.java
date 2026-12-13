@@ -421,6 +421,23 @@ public final class TerminalView extends View {
                 return true;
             }
 
+            /**
+             * The standard Paste action, which an IME's paste key or clipboard toolbar sends as
+             * {@code android.R.id.paste}. A terminal is not an editor, so Android's own answer is no and the key
+             * would do nothing; the clipboard goes in the way the text selection menu's Paste puts it in.
+             */
+            @Override
+            public boolean performContextMenuAction(int id) {
+                if (id != android.R.id.paste || mTermSession == null || mEmulator == null) {
+                    return super.performContextMenuAction(id);
+                }
+                if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) mClient.logInfo(LOG_TAG, "IME: performContextMenuAction(paste)");
+                stopTextSelectionMode();
+                jumpToBottom();
+                mTermSession.onPasteTextFromClipboard();
+                return true;
+            }
+
             @Override
             public boolean deleteSurroundingText(int leftLength, int rightLength) {
                 if (TERMINAL_VIEW_KEY_LOGGING_ENABLED) {
