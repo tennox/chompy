@@ -12,8 +12,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -268,6 +271,24 @@ class HostConnectionTest {
         assertEquals(BuildConfig.VERSION_NAME, rex.controls.single().hello?.obj("client")?.str("version"))
         // Every session is attached, so its blocks' events still come.
         assertEquals("session", bootstraps.single().str("event_scope"))
+    }
+
+    @Test
+    fun aSplitAsksTheServerToFocusTheNewPaneAndReturnsIt() {
+        val splits = CopyOnWriteArrayList<JsonObject>()
+        val answer = rex.handle
+        rex.handle = { method, payload ->
+            answer(method, payload).also { if (method == "session.new_split") splits += payload }
+        }
+        host.connect()
+        waitFor("the first view") { host.state.value.views["s1"]?.revision == 1L }
+
+        val made = runBlocking { host.splitBlock("s1", "b1", "horizontal") }
+
+        // The server focuses it (asking to focus also ends a zoom), and the screen moves to the ID it hands back.
+        assertEquals("b1", splits.single().str("anchor_id"))
+        assertEquals(true, (splits.single()["focus"] as? JsonPrimitive)?.boolean)
+        assertEquals("b3", made)
     }
 
     @Test

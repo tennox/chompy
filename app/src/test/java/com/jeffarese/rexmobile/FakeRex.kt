@@ -99,6 +99,12 @@ class FakeRex(vararg blockIds: String = arrayOf("b1")) : OkHttpClient() {
             }
             "session.view" -> view()
             "session.own_block", "session.disown_block" -> JsonObject(emptyMap())
+            "session.new_split" -> buildJsonObject {
+                put("anchor_id", payload.str("anchor_id"))
+                putJsonArray("block_ids") { add(JsonPrimitive("b3")) }
+                putJsonArray("split_ids") { add(JsonPrimitive("split1")) }
+                put("revision", revision)
+            }
             "data.connect" -> buildJsonObject {
                 put("ticket", Base64.getUrlEncoder().encodeToString(ByteArray(16) { it.toByte() }))
                 put("expires_in_ms", 30_000)

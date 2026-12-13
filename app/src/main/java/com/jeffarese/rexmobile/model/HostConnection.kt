@@ -51,6 +51,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -648,14 +649,21 @@ class HostConnection(
         return r?.str("window_id")
     }
 
-    suspend fun splitBlock(sid: String, anchorBlockId: String, direction: String) {
-        call("session.new_split", buildJsonObject {
+    /**
+     * Splits [anchorBlockId] and leaves the first new pane focused, returning its block ID. Asking for the focus also
+     * ends a zoom, so the new pane isn't hidden behind the one that was split. [newWindow] keeps the focus where it
+     * was instead, because the screen switches to the window it made anyway.
+     */
+    suspend fun splitBlock(sid: String, anchorBlockId: String, direction: String): String? {
+        val r = call("session.new_split", buildJsonObject {
             put("session_id", sid)
             put("anchor_id", anchorBlockId)
             put("direction", direction)
             put("side", "after")
+            put("focus", true)
             putJsonObject("layout") { putJsonObject("block") { put("flavor", SHELL_FLAVOR) } }
-        })
+        }) as? JsonObject
+        return (r?.get("block_ids") as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull }
     }
 
     suspend fun closeWindow(sid: String, windowId: String) {

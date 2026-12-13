@@ -483,13 +483,18 @@ fun TerminalScreen(model: AppModel, target: Target, onBack: () -> Unit, onSwitch
                         newTab()
                     })
                     if (blockId != null) {
+                        // The server focuses the new pane, and this screen moves its pin to it: it shows the pane it
+                        // was opened on, so a split would otherwise keep showing the half that was split.
+                        fun split(direction: String) = open("Splitting the pane…", "split the pane", {
+                            conn.splitBlock(sid, blockId, direction)
+                        }) { made -> requested = requested.copy(blockId = made) }
                         DropdownMenuItem(text = { Text("Split right") }, enabled = opening == null, onClick = {
                             menu = false
-                            open("Splitting the pane…", "split the pane", { conn.splitBlock(sid, blockId, "horizontal") })
+                            split("horizontal")
                         })
                         DropdownMenuItem(text = { Text("Split down") }, enabled = opening == null, onClick = {
                             menu = false
-                            open("Splitting the pane…", "split the pane", { conn.splitBlock(sid, blockId, "vertical") })
+                            split("vertical")
                         })
                     }
                     DropdownMenuItem(
