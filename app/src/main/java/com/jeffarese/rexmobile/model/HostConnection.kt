@@ -71,7 +71,10 @@ data class BlockMeta(
     /** Something happened that the user hasn't looked at: a bell, a notification, a finished or blocked agent. */
     val unseen: Boolean = false,
     val notification: String? = null,
+    val turn: Long? = null,
 ) {
+    val hasAgentTurn: Boolean get() = turn?.let { it > 0 } ?: (status != null)
+
     /** The status that matters most: blocked, then error, working, done. */
     val status: ProgramStatus?
         get() = statuses.maxByOrNull { statusRank(it.state) }?.takeIf { statusRank(it.state) > 0 }
@@ -475,6 +478,14 @@ class HostConnection(
         changes[bid] = fn(changes[bid] ?: Changes())
     }
 
+    fun refreshSession(sessionId: String) {
+        scope.launch(serial) {
+            val current = conn
+            if (current?.isOpen == true) fetchView(current, sessionId, 0)
+            else ensureAlive(force = true)
+        }
+    }
+
     /**
      * Read a session's view again until it is at [revision] or later, as a change announced while a
      * read is on its way may have come too late for it.
@@ -676,7 +687,7 @@ class HostConnection(
 
     fun launchMachines(): List<LaunchMachine> {
         val st = _state.value
-        val folders = st.blocks.values.mapNotNull { it.pwd?.trim()?.takeIf { p -> p.isNotEmpty() } }.distinct()
+        val folders = st.blocks.values.mapNotNull { it.pwd?.takeIf { p -> p.isNotBlank() } }.distinct()
         return listOf(
             LaunchMachine(
                 hostId = id,
@@ -698,7 +709,8 @@ class HostConnection(
         val bid = sample.key
         return runCatching {
             RemoteFiles(client, config.url, sid, bid).use { rf ->
-                val listing = rf.list(path?.trim().orEmpty())
+                val listing = rf.list(path.orEmpty())
+                if (listing.status != "ok") return null
                 val dirs = listing.entries.orEmpty().filter { !it.file }.map { it.name }.sortedBy { it.lowercase() }
                 FolderListing(path = listing.path, home = listing.home, folders = dirs)
             }
@@ -706,7 +718,7 @@ class HostConnection(
     }
 
     suspend fun launchTerminal(request: LaunchRequest): CreatedLaunch {
-        val folder = request.folder?.trim()?.takeIf { it.isNotEmpty() }
+        val folder = request.folder?.takeIf { it.isNotBlank() }
         val custom = request.customCommand?.trim()?.takeIf { it.isNotEmpty() }
         val label = request.label?.trim()?.takeIf { it.isNotEmpty() }
 

@@ -78,8 +78,7 @@ class Settings(context: Context, private val prefs: SharedPreferences) {
     val terminalColorsFromTheme = bool(TERMINAL_COLORS_FROM_THEME, true)
 
     /**
-     * A pill over the terminal that copies the newest command an agent or a page suggests. The menu's
-     * Copy command… lists every command on screen either way.
+     * Show a shortcut for the latest suggested command. The menu remains available either way.
      */
     val commandCopyPill = bool(COMMAND_COPY_PILL, true)
 
@@ -96,6 +95,8 @@ class Settings(context: Context, private val prefs: SharedPreferences) {
 
     /** The key bar's keys in the order the user put them; keys missing from it go after, in the bar's own order. */
     val keyOrder = list(KEY_ORDER)
+
+    val agentKeys = bool("agent_keys", true)
 
     /** What Claude's strip shows, in order, or null for its defaults. Shown rather than hidden: most commands start off it. */
     val stripItems = Setting(prefs.getString(STRIP_ITEMS, null)?.split('\n')?.filter { it.isNotEmpty() }) {
@@ -153,14 +154,17 @@ class Settings(context: Context, private val prefs: SharedPreferences) {
 
     val homeShowSpaces = bool(HOME_SHOW_SPACES, true)
     val homeShowPaths = bool(HOME_SHOW_PATHS, true)
-    val recentLaunchFolders = list(RECENT_LAUNCH_FOLDERS)
     val lastLaunchMachineKey = string(LAST_LAUNCH_MACHINE, "")
     val lastLaunchKind = string(LAST_LAUNCH_KIND, "shell")
 
-    fun recordLaunchFolder(folder: String) {
-        val clean = folder.trim()
-        if (clean.isEmpty()) return
-        recentLaunchFolders.value = (listOf(clean) + recentLaunchFolders.value.filterNot { it == clean }).take(MAX_RECENT_FOLDERS)
+    // Old releases stored a single list with no owner. Don't guess which machine it came from.
+    fun recentLaunchFolders(machineKey: String): List<String> =
+        prefs.getString("$RECENT_LAUNCH_FOLDERS:$machineKey", null).orEmpty().split('\n').filter { it.isNotBlank() }
+
+    fun recordLaunchFolder(machineKey: String, folder: String) {
+        if (machineKey.isBlank() || folder.isBlank() || folder.any { it == '\n' || it == '\r' || it == '\u0000' }) return
+        val updated = (listOf(folder) + recentLaunchFolders(machineKey).filterNot { it == folder }).take(MAX_RECENT_FOLDERS)
+        prefs.edit().putString("$RECENT_LAUNCH_FOLDERS:$machineKey", updated.joinToString("\n")).apply()
     }
 
     /** Keep the lag note away from [blockId], forgetting the oldest beyond [MAX_LAG_NOTE_DISMISSED]. */
