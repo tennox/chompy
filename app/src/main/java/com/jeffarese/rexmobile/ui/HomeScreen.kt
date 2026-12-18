@@ -136,6 +136,7 @@ import com.jeffarese.rexmobile.model.AppModel
 import com.jeffarese.rexmobile.model.BlockMeta
 import com.jeffarese.rexmobile.model.ConnStatus
 import com.jeffarese.rexmobile.model.HomeGrouping
+import com.jeffarese.rexmobile.model.HomeSort
 import com.jeffarese.rexmobile.model.HostConfig
 import com.jeffarese.rexmobile.model.HostConnection
 import com.jeffarese.rexmobile.model.HostState
@@ -196,6 +197,8 @@ fun HomeScreen(model: AppModel, onOpen: (Target) -> Unit, onHosts: () -> Unit, o
     var viewSheet by remember { mutableStateOf(false) }
     var launcherSheet by remember { mutableStateOf(false) }
     val grouping by model.settings.homeGrouping.flow.collectAsState()
+    val sort by model.settings.homeSort.flow.collectAsState()
+    val usedAt by model.recency.usedAt.collectAsState()
     val showSpaces by model.settings.homeShowSpaces.flow.collectAsState()
     val showPaths by model.settings.homeShowPaths.flow.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -249,6 +252,7 @@ fun HomeScreen(model: AppModel, onOpen: (Target) -> Unit, onHosts: () -> Unit, o
                 prompts.answering.remove(e.key)
             }
             prompts.answered(e, result)
+            if (result == PanePrompts.Answer.ANSWERED) model.noteUsed(PaneId(e.hostId, e.blockId))
             val message = when (result) {
                 PanePrompts.Answer.ANSWERED -> "Answered: ${option.label}"
                 PanePrompts.Answer.UNCONFIRMED -> "Sent ${option.label}, but Claude didn't seem to take it"
@@ -276,7 +280,7 @@ fun HomeScreen(model: AppModel, onOpen: (Target) -> Unit, onHosts: () -> Unit, o
     }
 
     val stale = rememberStaleHosts(hosts)
-    val allAgents = remember(hosts) { agentBoard(hosts.map { (c, st) -> c.config to st }) }
+    val allAgents = remember(hosts, sort, usedAt) { agentBoard(hosts.map { (c, st) -> c.config to st }, sort, usedAt) }
         .filterNot { cleared[it.key]?.hides(it) == true }
     val words = remember(query) { searchWords(query) }
     val focused = words.isNotEmpty() || statusFilter != null
@@ -535,7 +539,7 @@ fun HomeScreen(model: AppModel, onOpen: (Target) -> Unit, onHosts: () -> Unit, o
                     }
 
                     HomeGrouping.MACHINE -> {
-                        val groups = groupByMachine(hosts, stale, board, watchOnly)
+                        val groups = groupByMachine(hosts, stale, board, watchOnly, sort)
                         if (groups.isEmpty() && shown.isNotEmpty()) {
                             item("machine-quiet") { QuietAgentsCard(watchOnly = watchOnly, onLaunch = { launcherSheet = true }, onShowAll = { setWatchOnly(false) }) }
                         }
@@ -570,7 +574,7 @@ fun HomeScreen(model: AppModel, onOpen: (Target) -> Unit, onHosts: () -> Unit, o
                     }
 
                     HomeGrouping.FLAT -> {
-                        val allFlat = collectAllFlatItems(hosts, stale, board, watchOnly)
+                        val allFlat = collectAllFlatItems(hosts, stale, board, watchOnly, sort)
                         if (allFlat.isEmpty() && shown.isNotEmpty()) {
                             item("flat-quiet") { QuietAgentsCard(watchOnly = watchOnly, onLaunch = { launcherSheet = true }, onShowAll = { setWatchOnly(false) }) }
                         } else {
@@ -639,10 +643,12 @@ fun HomeScreen(model: AppModel, onOpen: (Target) -> Unit, onHosts: () -> Unit, o
     if (viewSheet) {
         HomeViewSheet(
             grouping = grouping,
+            sort = sort,
             showSpaces = showSpaces,
             showPaths = showPaths,
             watchOnly = watchOnly,
             onGrouping = { model.settings.homeGrouping.value = it },
+            onSort = { model.settings.homeSort.value = it },
             onShowSpaces = { model.settings.homeShowSpaces.value = it },
             onShowPaths = { model.settings.homeShowPaths.value = it },
             onWatchOnly = ::setWatchOnly,
@@ -778,9 +784,15 @@ internal data class BoardEntry(
  * failed one stays until it is seen, since OSC 7501's done means "finished, awaiting review". A bell or
  * notification with no status counts as needing you. Within a group the order is stable, so cards don't
  * reshuffle each time a working agent reports progress: needs you by longest waiting, done and failed by
- * newest, working by name.
+ * newest, working by name. With [sort] [HomeSort.RECENT] the group order stands and, inside each group, the
+ * block used most recently comes first, by the times in [usedAt] (block ID to epoch milliseconds, as the
+ * phone's own record keeps them); what the phone never saw used keeps the order below, after those it did.
  */
-internal fun agentBoard(hosts: List<Pair<HostConfig, HostState>>): List<BoardEntry> = hosts.flatMap { (host, st) ->
+internal fun agentBoard(
+    hosts: List<Pair<HostConfig, HostState>>,
+    sort: HomeSort = HomeSort.ATTENTION,
+    usedAt: Map<String, Long> = emptyMap(),
+): List<BoardEntry> = hosts.flatMap { (host, st) ->
     st.views.values.flatMap { v ->
         v.windows.orEmpty().flatMap { w ->
             w.blocks.mapNotNull { b ->
@@ -800,6 +812,8 @@ internal fun agentBoard(hosts: List<Pair<HostConfig, HostState>>): List<BoardEnt
     }
 }.sortedWith(
     compareBy<BoardEntry> { it.group }.thenComparator { a, b ->
+        val (ua, ub) = (usedAt[a.key] ?: 0L) to (usedAt[b.key] ?: 0L)
+        if (sort == HomeSort.RECENT && ua != ub) return@thenComparator ub.compareTo(ua)
         val (ta, tb) = a.meta.status?.updatedAt.orEmpty() to b.meta.status?.updatedAt.orEmpty()
         when (a.group) {
             BoardGroup.NEEDS_YOU -> ta.compareTo(tb)
@@ -1726,6 +1740,7 @@ private fun collectAllFlatItems(
     stale: Set<String>,
     board: List<BoardEntry>,
     watchOnly: Boolean,
+    sort: HomeSort = HomeSort.ATTENTION,
 ): List<FlatHomeItem> {
     val onBoard = board.map { it.hostId to it.blockId }.toSet()
     val stateByHost = hosts.associate { it.first.id to it.second }
@@ -1768,7 +1783,20 @@ private fun collectAllFlatItems(
             }
         }
     }
-    return out.sortedWith(compareBy<FlatHomeItem> { it.urgencyRank }.thenBy { it.machineLabel.lowercase() })
+    return out.sortedWith(flatOrder(board, sort))
+}
+
+/**
+ * The order the flat and machine groupings show in: what needs a person first. With [HomeSort.RECENT] the
+ * agents keep the board's own order inside each rank, which is the recently used first; otherwise rows of
+ * a rank sit together by machine, as they always have.
+ */
+private fun flatOrder(board: List<BoardEntry>, sort: HomeSort): Comparator<FlatHomeItem> {
+    val rank = board.withIndex().associate { (i, e) -> e.key to i }
+    val urgency = compareBy<FlatHomeItem> { it.urgencyRank }
+    return if (sort == HomeSort.RECENT)
+        urgency.thenBy { it.boardEntry?.let { be -> rank[be.key] } ?: Int.MAX_VALUE }.thenBy { it.machineLabel.lowercase() }
+    else urgency.thenBy { it.machineLabel.lowercase() }
 }
 
 private fun groupByMachine(
@@ -1776,8 +1804,9 @@ private fun groupByMachine(
     stale: Set<String>,
     board: List<BoardEntry>,
     watchOnly: Boolean,
+    sort: HomeSort = HomeSort.ATTENTION,
 ): List<MachineGroup> {
-    val all = collectAllFlatItems(hosts, stale, board, watchOnly)
+    val all = collectAllFlatItems(hosts, stale, board, watchOnly, sort)
     val byMachine = LinkedHashMap<String, MutableList<FlatHomeItem>>()
     all.forEach { item -> byMachine.getOrPut(item.machineLabel) { mutableListOf() } += item }
     val hostMetaByName = hosts.associateBy { it.first.config.label }
@@ -1790,7 +1819,7 @@ private fun groupByMachine(
             icon = hostPair?.first?.config?.icon ?: "desktop",
             status = hostPair?.second?.status ?: ConnStatus.ONLINE,
             stale = items.all { it.stale },
-            items = items.sortedBy { it.urgencyRank },
+            items = items.sortedWith(flatOrder(board, sort)),
         )
     }
     hosts.forEach { pair ->

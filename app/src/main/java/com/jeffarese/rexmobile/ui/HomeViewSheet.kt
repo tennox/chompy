@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.ViewAgenda
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeffarese.rexmobile.model.HomeGrouping
+import com.jeffarese.rexmobile.model.HomeSort
 
 /**
  * Bottom sheet for configuring how Home groups and displays agents, spaces, and terminals.
@@ -55,10 +57,12 @@ import com.jeffarese.rexmobile.model.HomeGrouping
 @Composable
 fun HomeViewSheet(
     grouping: HomeGrouping,
+    sort: HomeSort,
     showSpaces: Boolean,
     showPaths: Boolean,
     watchOnly: Boolean,
     onGrouping: (HomeGrouping) -> Unit,
+    onSort: (HomeSort) -> Unit,
     onShowSpaces: (Boolean) -> Unit,
     onShowPaths: (Boolean) -> Unit,
     onWatchOnly: (Boolean) -> Unit,
@@ -85,7 +89,7 @@ fun HomeViewSheet(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Home view", color = Rex.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("Choose how agents and sessions are grouped", color = Rex.textDim, fontSize = 13.sp)
+                    Text("Choose how agents and sessions are grouped and ordered", color = Rex.textDim, fontSize = 13.sp)
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Outlined.Close, "Close", tint = Rex.textDim)
@@ -146,47 +150,56 @@ fun HomeViewSheet(
                     .border(0.5.dp, Rex.divider, RoundedCornerShape(16.dp)),
             ) {
                 HomeGrouping.entries.forEachIndexed { idx, mode ->
-                    val selected = grouping == mode
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .selectable(selected, role = Role.RadioButton) {
-                                haptics.keyTap()
-                                onGrouping(mode)
-                            }
-                            .background(if (selected) Rex.accentSoft.copy(alpha = 0.55f) else Rex.bg)
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            mode.icon(),
-                            null,
-                            tint = if (selected) Rex.accent else Rex.textDim,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                mode.label,
-                                color = Rex.text,
-                                fontSize = 15.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            )
-                            Text(mode.subtitle, color = Rex.textFaint, fontSize = 12.sp)
-                        }
-                        if (selected) {
-                            Box(
-                                Modifier.size(22.dp).clip(CircleShape).background(Rex.accent),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Outlined.Check, null, tint = Rex.onAccent, modifier = Modifier.size(14.dp))
-                            }
-                        }
-                    }
+                    ChoiceRow(
+                        icon = mode.icon(),
+                        label = mode.label,
+                        subtitle = mode.subtitle,
+                        selected = grouping == mode,
+                        onClick = { haptics.keyTap(); onGrouping(mode) },
+                    )
                     if (idx < HomeGrouping.entries.lastIndex) {
                         HorizontalDivider(color = Rex.divider, thickness = 0.5.dp, modifier = Modifier.padding(start = 46.dp))
                     }
                 }
+            }
+
+            // Order of the agents inside their groups
+            Spacer(Modifier.height(18.dp))
+            Text(
+                "SORT AGENTS BY",
+                color = Rex.textFaint,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp,
+            )
+            Spacer(Modifier.height(8.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Rex.bg)
+                    .border(0.5.dp, Rex.divider, RoundedCornerShape(16.dp)),
+            ) {
+                HomeSort.entries.forEachIndexed { idx, mode ->
+                    ChoiceRow(
+                        icon = mode.icon(),
+                        label = mode.label,
+                        subtitle = mode.subtitle,
+                        selected = sort == mode,
+                        onClick = { haptics.keyTap(); onSort(mode) },
+                    )
+                    if (idx < HomeSort.entries.lastIndex) {
+                        HorizontalDivider(color = Rex.divider, thickness = 0.5.dp, modifier = Modifier.padding(start = 46.dp))
+                    }
+                }
+                // What the phone can and can't know, so the order isn't read as more than it is.
+                Text(
+                    "Recently used counts only what this phone did: panes opened on the desktop, or before " +
+                        "this was kept, have no place in it.",
+                    color = Rex.textFaint,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp).padding(top = 2.dp, bottom = 12.dp),
+                )
             }
 
             // Display switches
@@ -236,6 +249,45 @@ private fun HomeGrouping.icon(): ImageVector = when (this) {
     HomeGrouping.STATUS -> Icons.Outlined.NotificationsActive
     HomeGrouping.MACHINE -> Icons.Outlined.Computer
     HomeGrouping.FLAT -> Icons.AutoMirrored.Outlined.FormatListBulleted
+}
+
+private fun HomeSort.icon(): ImageVector = when (this) {
+    HomeSort.ATTENTION -> Icons.Outlined.NotificationsActive
+    HomeSort.RECENT -> Icons.Outlined.History
+}
+
+/** One choice in a list of them, marked with a check while it is the one chosen. */
+@Composable
+private fun ChoiceRow(
+    icon: ImageVector,
+    label: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .background(if (selected) Rex.accentSoft.copy(alpha = 0.55f) else Rex.bg)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = if (selected) Rex.accent else Rex.textDim, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Rex.text, fontSize = 15.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+            Text(subtitle, color = Rex.textFaint, fontSize = 12.sp)
+        }
+        if (selected) {
+            Box(
+                Modifier.size(22.dp).clip(CircleShape).background(Rex.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Outlined.Check, null, tint = Rex.onAccent, modifier = Modifier.size(14.dp))
+            }
+        }
+    }
 }
 
 @Composable
