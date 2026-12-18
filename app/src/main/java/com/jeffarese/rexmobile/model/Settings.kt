@@ -17,6 +17,12 @@ enum class HomeGrouping(val label: String, val subtitle: String) {
     FLAT("Flat list", "All active sessions in one compact list"),
 }
 
+/** How Home orders the agents inside each group, under the groups themselves, which keep their own order. */
+enum class HomeSort(val label: String, val subtitle: String) {
+    ATTENTION("What needs you first", "Whoever waits longest, then the newest results, then working agents by name"),
+    RECENT("Recently used", "The pane you last opened or typed in first, in each group"),
+}
+
 enum class KeepScreenOn(val label: String) {
     WORKING("While an agent works"),
     ALWAYS("Always"),
@@ -154,6 +160,10 @@ class Settings(context: Context, private val prefs: SharedPreferences) {
 
     val homeShowSpaces = bool(HOME_SHOW_SPACES, true)
     val homeShowPaths = bool(HOME_SHOW_PATHS, true)
+
+    val homeSort = Setting(
+        prefs.getString(HOME_SORT, null)?.let { s -> HomeSort.entries.firstOrNull { it.name == s } } ?: HomeSort.ATTENTION,
+    ) { prefs.edit().putString(HOME_SORT, it.name).apply() }
     val lastLaunchMachineKey = string(LAST_LAUNCH_MACHINE, "")
     val lastLaunchKind = string(LAST_LAUNCH_KIND, "shell")
 
@@ -224,6 +234,7 @@ class Settings(context: Context, private val prefs: SharedPreferences) {
         const val SCROLL_LAG_NOTE = "scroll_lag_note"
         const val COMMAND_COPY_PILL = "command_copy_pill"
         const val HOME_GROUPING = "home_grouping"
+        const val HOME_SORT = "home_sort"
         const val HOME_SHOW_SPACES = "home_show_spaces"
         const val HOME_SHOW_PATHS = "home_show_paths"
         const val RECENT_LAUNCH_FOLDERS = "recent_launch_folders"

@@ -213,7 +213,11 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(Unit) {
                     model.hostStates.collect { states ->
-                        shortcuts.prune(model.hostStore.hosts.value.map { it.id }.toSet(), states.associate { (c, st) -> c.id to st })
+                        val hostIds = model.hostStore.hosts.value.map { it.id }.toSet()
+                        val byHost = states.associate { (c, st) -> c.id to st }
+                        shortcuts.prune(hostIds, byHost)
+                        // Panes that closed keep no place in Home's recently used order either.
+                        model.recency.forget(model.recency.usedAt.value.keys.filter { PaneShortcuts.closed(it, hostIds, byHost) })
                     }
                 }
 

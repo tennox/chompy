@@ -88,6 +88,9 @@ class AppModel(
     /** What the user can change in Settings. */
     val settings = Settings(context, prefs)
 
+    /** When the user last opened or typed in each block, which Home's "Recently used" order sorts by. */
+    val recency = Recency(context.getSharedPreferences("recency", Context.MODE_PRIVATE))
+
     private val _connections = MutableStateFlow<List<HostConnection>>(emptyList())
     val connections: StateFlow<List<HostConnection>> = _connections
 
@@ -131,6 +134,12 @@ class AppModel(
         visits.remove(pane)
         visits.addFirst(pane)
         if (visits.size > 12) visits.removeLast()
+        noteUsed(pane)
+    }
+
+    /** The user opened the [pane] or sent to it: the newest use Home's "Recently used" order counts. */
+    internal fun noteUsed(pane: PaneId) {
+        recency.note(pane.hostId, pane.blockId)
     }
 
     internal fun hidePane(pane: PaneId) {

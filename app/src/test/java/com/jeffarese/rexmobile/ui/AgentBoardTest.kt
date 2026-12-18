@@ -1,6 +1,7 @@
 package com.jeffarese.rexmobile.ui
 
 import com.jeffarese.rexmobile.model.BlockMeta
+import com.jeffarese.rexmobile.model.HomeSort
 import com.jeffarese.rexmobile.model.HostConfig
 import com.jeffarese.rexmobile.model.HostState
 import com.jeffarese.rexmobile.rex.BlockInfo
@@ -20,13 +21,13 @@ class AgentBoardTest {
         ProgramStatus(id = id, state = state, kind = kind, updatedAt = at)
 
     /** One session with a tab per block, so each block's meta is what the board sees. */
-    private fun board(vararg blocks: Pair<String, BlockMeta>): List<BoardEntry> {
+    private fun board(vararg blocks: Pair<String, BlockMeta>, sort: HomeSort = HomeSort.ATTENTION, usedAt: Map<String, Long> = emptyMap()): List<BoardEntry> {
         val windows = blocks.map { (id, _) -> WindowView("w-$id", layers = listOf(Layer(blocks = listOf(BlockInfo(id))))) }
         val state = HostState(
             views = mapOf("s" to SessionView(sessionId = "s", windows = windows)),
             blocks = blocks.toMap(),
         )
-        return agentBoard(listOf(host to state))
+        return agentBoard(listOf(host to state), sort, usedAt)
     }
 
     private fun meta(vararg statuses: ProgramStatus, unseen: Boolean = false, title: String = "") =
@@ -93,6 +94,52 @@ class AgentBoardTest {
         )
         assertEquals(listOf("a", "b"), before.map { it.blockId })
         assertEquals(before.map { it.blockId }, after.map { it.blockId })
+    }
+
+    @Test
+    fun recentlyUsedComesFirstInsideItsGroup() {
+        val entries = board(
+            "a" to meta(status("working"), title = "alpha"),
+            "b" to meta(status("working"), title = "beta"),
+            "c" to meta(status("working"), title = "gamma"),
+            sort = HomeSort.RECENT,
+            // b was used last, c before it, a never.
+            usedAt = mapOf("h/b" to 3_000L, "h/c" to 2_000L),
+        )
+        assertEquals(listOf("b", "c", "a"), entries.map { it.blockId })
+    }
+
+    @Test
+    fun theGroupsThemselvesKeepTheirOrderWhenSortingByRecentUse() {
+        val entries = board(
+            "work" to meta(status("working"), title = "build"),
+            "done" to meta(status("done"), unseen = true),
+            "ask" to meta(status("blocked", kind = "permission")),
+            sort = HomeSort.RECENT,
+            // The working agent was used most recently, and still sits under what needs a person.
+            usedAt = mapOf("h/work" to 9_000L, "h/done" to 1_000L),
+        )
+        assertEquals(listOf("ask", "done", "work"), entries.map { it.blockId })
+        assertEquals(
+            listOf(BoardGroup.NEEDS_YOU, BoardGroup.DONE, BoardGroup.WORKING),
+            entries.map { it.group },
+        )
+    }
+
+    @Test
+    fun recentUseChangesNothingWhenOff() {
+        val usedAt = mapOf("h/b" to 3_000L)
+        val usual = board(
+            "a" to meta(status("working"), title = "alpha"),
+            "b" to meta(status("working"), title = "beta"),
+        )
+        val withTimes = board(
+            "a" to meta(status("working"), title = "alpha"),
+            "b" to meta(status("working"), title = "beta"),
+            usedAt = usedAt,
+        )
+        assertEquals(listOf("a", "b"), usual.map { it.blockId })
+        assertEquals(usual.map { it.blockId }, withTimes.map { it.blockId })
     }
 
     @Test

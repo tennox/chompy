@@ -94,6 +94,13 @@ class SettingsTest {
     }
 
     @Test
+    fun theAgentsKeepTheirUsualOrderUntilTheUserSaysOtherwise() {
+        assertEquals(HomeSort.ATTENTION, Settings(context, prefs).homeSort.value)
+        Settings(context, prefs).homeSort.value = HomeSort.RECENT
+        assertEquals(HomeSort.RECENT, Settings(context, prefs).homeSort.value)
+    }
+
+    @Test
     fun textSizeStepsByWholeSpWithinTheTerminalsRange() {
         val s = Settings(context, prefs)
         s.stepTextSize(1)

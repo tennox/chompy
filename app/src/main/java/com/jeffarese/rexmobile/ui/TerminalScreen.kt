@@ -1011,6 +1011,8 @@ internal fun InputPanel(
     fun send(text: String): Boolean {
         if (!ready || (text.isNotEmpty() && menuOpen)) return false
         controls.submit(text)
+        // Sent to it, so it is among the panes the user was last at.
+        pane?.let { model.noteUsed(it) }
         if (text.isNotBlank() && !text.trimStart().startsWith("/") && !menuOpen) markStarted()
         effortSetBy(text)?.let { level ->
             lastEffort = level
