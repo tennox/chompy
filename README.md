@@ -97,6 +97,29 @@ rather than guessing from the screen:
   way the terminal reads it. Before pressing one, the app reads the screen again, and presses
   nothing if the question, the command or the options have changed.
 
+## Herdr ACP chats
+
+With Herdr ACP 1.4 or later enabled on the host, tap **ACP** on Home to open a live chat or start one with **New chat**. The host needs Node with WebSocket support and the installed commands in `~/.local/bin`. For discovery, keep a terminal open on the Rex host with file browsing available. Chompy checks for the commands in the directory listing. New terminal windows open in the **Chompy** session in Rex. Pull to refresh after setup.
+
+Turn on **ACP for agents** in the **+** launcher to start chats from a folder. Shells and custom commands still open a terminal. The phone uses the existing connection to talk to a temporary helper on the host. The bridge stays on the loopback interface.
+
+- Directly connected Herdr machines appear under **Live sessions** with the machine name. Search by machine, chat, agent or folder. Tap an existing remote tab to join its owner without creating a local chat. Both Macs need Herdr ACP 1.7 or later and the viewing Mac needs a direct Herdr SSH connection. For image previews and attachments in mirrored chats, use 1.8.1 or later.
+- With Herdr ACP 1.9 and a compatible Codex adapter, the arrow and Ctrl/⌘+Enter send a follow-up to the current turn. **Sent to current turn** appears after acceptance. Use **Queue** for a separate turn. If the adapter cannot take live input, follow-ups wait in the queue.
+- While an agent works, tap **Queue** beside Stop to queue up to 20 follow-ups. Review waiting messages and attachment names above the draft. Tap × to remove an item. Queued messages run in order after the turn and any approvals or questions finish. After a stop or error, tap **Resume**.
+- Herdr ACP 1.8 or later shares the queue across viewers. On older versions, **Queued here** means the phone holds the messages in memory and needs the chat open for delivery.
+- Streaming replies update in place. Scroll up to read earlier messages, then tap **Latest** to catch up. Wide tables scroll sideways. With Herdr ACP 1.9.1, the phone can receive just the new part of a growing tool log.
+- Tap a collapsed work summary to inspect tools and file changes. Answer questions and review approvals above the composer. Tap a linked image to preview it. Herdr ACP 1.8.1 also supports screenshots in the Mac’s temporary folder.
+
+Run the optional mock bridge test with Node 24 on the path and `HERDR_ACP_ROOT` pointing to a Herdr ACP checkout. Run `./gradlew :app:testDebugUnitTest --tests '*AcpClientTest.realBridgeOverStdio'` and `node --test app/src/test/acp/*.test.mjs` from the repository root.
+
+## Getting around
+
+- **Drag the +** on Home onto a session to open a tab in it, onto a host's name or the bar's left button for a new session, or onto × to call it off. The list scrolls when you hold near its edge. A tap still opens the launcher.
+- **The eye** on Home shows only agents: everything that runs one, with what is done last. Tap it again for all sessions.
+- **Pinch in** on a terminal, or tap the grid in its header, to see the session's tabs as pictures. Swipe sideways for the other sessions. A smaller pinch still changes the text size.
+- **Swipe a terminal sideways** for the next pane. A long pull past the last pane adds one.
+- **Swipe up on the key bar**, or tap the arrows in the message box, for a taller box over the terminal. Sending, Back or a swipe down makes it small again and keeps an unsent draft.
+
 ## Terminal shortcuts
 
 Use **Model** and **Effort** before the first message, then find them in **More keys**. Supported Codex, Claude Code, OpenCode and Gemini CLI menus open as native pickers. Choose **Use terminal** for manual control.
@@ -128,6 +151,12 @@ Keys go through libghostty-vt's key encoder too, set from the modes the program 
 program that uses the Kitty keyboard protocol, as Claude Code does, gets keys in that form, so
 Shift+Enter (the key bar's shift, then ⏎) starts a new line instead of sending the message. A shell
 gets the bytes it always has. The phone sends what Ghostty on the desktop would.
+
+Pictures show as they do on the desktop. An image a program draws with the Kitty graphics protocol,
+as Codex does, covers the same cells on the phone, scaled from the server's cells to the phone's. It
+scrolls into the history with the text, a fresh stream's snapshot brings it back, and an animated one
+plays. Only images sent in the output itself are loaded: a file or shared memory a program names is
+on its machine, not on the phone.
 
 Measured on an emulator and against a live server ([full results](docs/perf/results.md)):
 
@@ -300,8 +329,9 @@ scripts/bench-engine.sh                                                       # 
   that machine and add it by its address.
 - **Two style details differ from the server.** An underline's own colour and OSC 8 hyperlinks
   aren't drawn yet ([fidelity results](docs/perf/results.md#2-fidelity)).
-- **Kitty images aren't drawn.** The engine keeps Kitty graphics images, but the view doesn't draw
-  them yet.
+- **Some Kitty images show only on the screen.** An image placed with placeholder characters (as tmux
+  and Codex's fullscreen view place them) or next to another image isn't drawn once it scrolls into
+  the history. One placed at the cursor, as Codex places pictures in its conversation, is.
 - **Keys report presses only.** Soft keyboards don't tell an app when a key is let go, and the
   phone doesn't send a hardware keyboard's releases either, so a program that asks the Kitty
   protocol for release events doesn't get them.

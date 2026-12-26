@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import com.jeffarese.rexmobile.BuildConfig
 import com.jeffarese.rexmobile.UpdateJob
 import com.jeffarese.rexmobile.WatchService
+import com.jeffarese.rexmobile.acp.AcpDrafts
 import com.jeffarese.rexmobile.ui.Palette
 import com.jeffarese.rexmobile.ui.Rex
 import com.jeffarese.rexmobile.ui.Target
@@ -112,6 +113,9 @@ class AppModel(
      * Claude's effort level per block as last known, read from its footer or set from this app;
      * the Claude strip shows it while the screen doesn't. Main thread only.
      */
+    private val chatDrafts = java.util.WeakHashMap<HostConnection, MutableMap<String?, AcpDrafts>>()
+    internal fun acpDrafts(host: HostConnection, machine: String?) =
+        chatDrafts.getOrPut(host) { mutableMapOf() }.getOrPut(machine) { AcpDrafts() }
     internal val startedAgents = HashMap<PaneId, String>()
     internal val efforts = HashMap<PaneId, String>()
 
@@ -222,6 +226,7 @@ class AppModel(
         val colors = theme?.terminalColors?.takeIf { terminalsToo }
         if (RemoteTerminal.themeColors !== colors) {
             RemoteTerminal.themeColors = colors
+            RemoteTerminal.syncGlobalFallback(colors)
             terminals.values.forEach { it.refreshColors() }
         }
         // For the next launch, to start in it without reading every theme first.
@@ -247,7 +252,9 @@ class AppModel(
         // one the app wore before, kept apart from the rest (see Themes), or its own look, which reads none.
         theme.value.let { t ->
             Rex.wear(t?.let(::paletteOf) ?: Palette.Default)
-            RemoteTerminal.themeColors = t?.terminalColors?.takeIf { settings.terminalColorsFromTheme.value }
+            val colors = t?.terminalColors?.takeIf { settings.terminalColorsFromTheme.value }
+            RemoteTerminal.themeColors = colors
+            RemoteTerminal.syncGlobalFallback(colors)
         }
         scope.launch(Dispatchers.Main) {
             combine(theme, settings.terminalColorsFromTheme.flow) { t, terminalsToo -> t to terminalsToo }
@@ -347,6 +354,9 @@ class AppModel(
         }
         return t
     }
+
+    /** The terminal for [pane] if it is already open, without opening or resuming it. */
+    internal fun openTerminal(pane: PaneId): RemoteTerminal? = terminals[pane]
 
     /**
      * Start streaming a block that may be looked at next, such as the tab beside the one on screen,
