@@ -1,6 +1,7 @@
 # Delta OTA for the chompy fork
 
-**Status:** Research phase
+**Status:** Sideloaded — channel live (2026-12-28). Round-trip proof (delta download) lands
+with the next real publish.
 **Goal:** The fork build on manu's Neo (debug-signed, host-baked) self-updates over the air with
 **delta downloads** — the same shape as Robbi's OTA (`wovin/watch`), which manu explicitly asked
 for ("I want ota-diff", 2026-12-27) over the cheap GitHub-releases alternative.
@@ -36,14 +37,9 @@ for ("I want ota-diff", 2026-12-27) over the cheap GitHub-releases alternative.
 
 - 2026-12-27: merge of upstream 0.5.15 done (`582df6a`), fork build sideloaded to Neo (vCode 64).
   Taskdir created; two Explore agents extracted Robbi's client + publish contracts (→ research/).
-- 2026-12-27: **implemented** — IPNS key `chompy-ota` created
-  (`<chompy-ota key name, resolved at runtime>`);
-  `UpdateFeed` interface extracted, `ManifestFeed` (IPNS manifest + ota-diff) written,
-  `Updater` compares by versionCode + reconcile/onInstalled hooks, `AppModel` picks the feed
-  by baked BuildConfig, gradle: git-count versionCode, `versionName=0.5.15.<count>`,
-  `UPDATE_URL` baked for debug only, `dev.txlab:ota-diff-android:0.8.0` + GitLab repo,
-  `scripts/publish-ota.nu` written (guards: dirty refuse, feed-cert apksigner, aapt
-  version==manifest, env gate; diff-upload + manifest IPNS republish + warm cache).
-  Tests: `ManifestFeedTest` added; `UpdaterTest` must stay green (running).
-- Next: green tests → dry-run publish → build+sideload the new-updater build to Neo (window
-  needed!) → first real publish → second publish proves the delta round trip.
+- 2026-12-28: **DONE** — tests green (38, incl. 9 new), dry-run guards pass, v87 published
+  (manifest 200, APK CID live), commit `8214dc1` pushed, APK 87 sideloaded to Neo in manu's
+  window (`0.5.15.87`, prefs intact, no crashes). No k51 anywhere in the (public) repo:
+  name resolved from the key file at runtime, URL via local.properties.
+- Open: first app open / UpdateJob (≤4h) should write `otadiff.xml` (base adopted on the
+  up-to-date check); next publish proves the delta round trip.
