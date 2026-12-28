@@ -7,6 +7,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,16 +90,16 @@ class ReleaseFeedTest {
     @Test
     fun asksGitHubForTheLatestReleaseWithoutAToken() {
         val fake = FakeGitHub { 200 to releaseJson().toByteArray() }
-        assertEquals("0.3.2", ReleaseFeed("o/r", client(fake)).latest()!!.version)
+        assertEquals("0.3.2", runBlocking { ReleaseFeed("o/r", client(fake)).latest() }!!.version)
         assertEquals("https://api.github.com/repos/o/r/releases/latest", fake.requests.single().url.toString())
         assertNull(fake.requests.single().header("Authorization"))
     }
 
     @Test
     fun noReleaseIsNoUpdateAndOtherAnswersFail() {
-        assertNull(ReleaseFeed("o/r", client(FakeGitHub { 404 to ByteArray(0) })).latest())
+        assertNull(runBlocking { ReleaseFeed("o/r", client(FakeGitHub { 404 to ByteArray(0) })).latest() })
         try {
-            ReleaseFeed("o/r", client(FakeGitHub { 500 to ByteArray(0) })).latest()
+            runBlocking { ReleaseFeed("o/r", client(FakeGitHub { 500 to ByteArray(0) })).latest() }
             fail("expected a failure")
         } catch (e: IOException) {
             assertEquals("GitHub answered 500", e.message)
@@ -112,7 +113,7 @@ class ReleaseFeedTest {
         val release = ReleaseFeed.parse(releaseJson())!!
         val dest = dir.root.resolve("rex.apk")
         var last = 0L to 0L
-        feed.download(release, dest) { read, total -> last = read to total }
+        runBlocking { feed.download(release, dest) { read, total -> last = read to total } }
 
         assertArrayEquals(apkBytes, dest.readBytes())
         assertEquals(apkBytes.size.toLong() to apkBytes.size.toLong(), last)
@@ -126,7 +127,7 @@ class ReleaseFeedTest {
         val feed = ReleaseFeed("o/r", client(FakeGitHub { 200 to apkBytes.copyOf(apkBytes.size - 1) }))
         val dest = dir.root.resolve("rex.apk")
         try {
-            feed.download(ReleaseFeed.parse(releaseJson())!!, dest) { _, _ -> }
+            runBlocking { feed.download(ReleaseFeed.parse(releaseJson())!!, dest) { _, _ -> } }
             fail("expected a failure")
         } catch (e: IOException) {
             assertEquals("The download was damaged", e.message)

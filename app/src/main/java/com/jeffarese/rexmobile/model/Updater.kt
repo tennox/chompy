@@ -52,9 +52,11 @@ sealed interface UpdateState {
 }
 
 /**
- * Keeps the app up to date from its releases on GitHub: checks now and then, while the app is open and,
+ * Keeps the app up to date from its published feed: checks now and then, while the app is open and,
  * through [UpdateJob], while it is closed, downloads a new version by itself on Wi-Fi, and installs it
- * when the user says so or, once they have been away a while, by itself.
+ * when the user says so or, once they have been away a while, by itself. Release builds read GitHub's
+ * releases ([ReleaseFeed]); this fork's builds read the IPNS manifest ([ManifestFeed]), whose APK
+ * arrives as a delta patch against the installed build whenever the server can compute one.
  *
  * Android asks the user once to let Chompy install apps. From then on, on Android 12 and later, it
  * installs Chompy's updates without asking, as Chompy declares UPDATE_PACKAGES_WITHOUT_USER_ACTION;
@@ -63,9 +65,11 @@ sealed interface UpdateState {
 class Updater(
     private val context: Context,
     private val scope: CoroutineScope,
-    /** Null where the build doesn't update itself, such as a debug build, whose key differs. */
-    private val feed: ReleaseFeed?,
+    /** Null where the build doesn't update itself, such as a build whose key differs from the feed's. */
+    private val feed: UpdateFeed?,
     val currentVersion: String = BuildConfig.VERSION_NAME,
+    /** The running build's number, which the manifest feed compares against; string versions otherwise. */
+    private val currentCode: Int = BuildConfig.VERSION_CODE,
     private val dir: File = File(context.cacheDir, "updates"),
     private val verify: (File) -> String? = { checkApk(context, it) },
     private val metered: () -> Boolean = { isMetered(context) },
@@ -96,8 +100,16 @@ class Updater(
     private val _snoozed = MutableStateFlow<String?>(null)
     val snoozed: StateFlow<String?> = _snoozed
 
-    /** When a check last reached GitHub, in milliseconds since the epoch, or 0. */
+    /** When a check last reached the feed, in milliseconds since the epoch, or 0. */
     val lastChecked: Long get() = prefs.getLong(CHECKED_AT, 0)
+
+    /** Whether [release] is newer than the running build: by number when the feed publishes one. */
+    private fun isNewer(release: Release): Boolean =
+        release.versionCode?.let { it > currentCode } ?: (compareVersions(release.version, currentVersion) > 0)
+
+    /** Whether [release] IS the running build. */
+    private fun isCurrent(release: Release): Boolean =
+        release.versionCode?.let { it == currentCode } ?: (compareVersions(release.version, currentVersion) == 0)
 
     /** Install once Android lets Chompy, after sending the user to allow it. */
     @Volatile private var installWhenAllowed = false
@@ -117,10 +129,10 @@ class Updater(
         val last = prefs.getString(LAST_RUN, null)
         when {
             saved == null -> Unit
-            compareVersions(saved.version, currentVersion) > 0 ->
+            isNewer(saved) ->
                 // Downloaded before the app last closed: ready again without the network.
                 fileFor(saved).takeIf { it.exists() }?.let { _state.value = UpdateState.Ready(saved, it) }
-            compareVersions(saved.version, currentVersion) == 0 && last != null && compareVersions(last, currentVersion) < 0 ->
+            isCurrent(saved) && last != null && compareVersions(last, currentVersion) < 0 ->
                 _justUpdated.value = saved
             else -> prefs.edit().remove(RELEASE).apply()
         }
@@ -147,7 +159,7 @@ class Updater(
         if (enabled && (_state.value is UpdateState.Idle || clock() - lastChecked > CHECK_EVERY_MS)) check(manual = false)
     }
 
-    /** Ask GitHub for a newer version. A check the user asked for downloads on any network, and says when it fails. */
+    /** Ask the feed for a newer version. A check the user asked for downloads on any network, and says when it fails. */
     fun check(manual: Boolean = true) {
         val feed = feed ?: return
         val before = _state.value
@@ -167,7 +179,11 @@ class Updater(
             }
             prefs.edit().putLong(CHECKED_AT, clock()).apply()
             val release = result.getOrNull()
-            if (release == null || compareVersions(release.version, currentVersion) <= 0) {
+            if (release == null || !isNewer(release)) {
+                // Only when the manifest describes the build we're RUNNING: a delta feed repairs its
+                // recorded diff base here, where its manifest CID is our own APK's CID. An older
+                // manifest describes some other build — reconciling against it would corrupt the base.
+                if (release != null && isCurrent(release)) feed.onUpToDate(release)
                 _state.value = UpdateState.UpToDate
                 return@launch
             }
@@ -264,6 +280,11 @@ class Updater(
         session = null
         confirm = null
         this.quietly = quietly
+        // Before the hand-off: a delta feed must record this build as the base the NEXT patch is
+        // computed from while the installer still holds this file — there is no "install succeeded"
+        // callback to record it afterwards. A base that turns out wrong (the user declines) costs one
+        // full download at worst; the sha256 gate never lets a wrong patch install.
+        feed?.onInstalled(ready.release)
         _state.value = UpdateState.Installing(ready.release, ready.apk)
         prefs.edit().putString(INSTALLING, ready.release.version).putBoolean(QUIETLY, quietly).apply()
         scope.launch(Dispatchers.IO) { startSession(ready.release, ready.apk, withProfile = true) }

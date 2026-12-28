@@ -23,6 +23,25 @@ val defaultHosts: String = namedHosts ?: localProps.getProperty("rex.defaultHost
 // Where release builds find their updates: the GitHub releases of rex.updateRepo, a public repository.
 val updateRepo: String = localProps.getProperty("rex.updateRepo", "jeffarese/chompy")
 
+// Where THIS fork's builds find their updates: a private IPNS manifest over ucan.zt.ax, published by
+// scripts/publish-ota.nu and downloaded with delta patches (dev.txlab:ota-diff-android). Baked into
+// debug builds only — release/play keep upstream's GitHub updater and must never have two feeds.
+// The URL lives in local.properties (untracked — the repo carries no feed addresses, same rule as
+// rex.defaultHosts); override per build with -Prex.updateUrl=... ; absent/empty disables the feed.
+val updateUrl: String = (findProperty("rex.updateUrl") as String?)
+    ?: localProps.getProperty("rex.updateUrl", "")
+
+// The fork's version numbers come from the commit count: strictly ordered across merges and
+// publishes, and never hand-picked — a wrong hand-picked versionCode wedges a device until an
+// uninstall wipes its data (the rule that once cost Robbi's updater a week of silence). The name
+// keeps upstream's and appends the count ("0.5.15.86"), so every existing version comparison in
+// the app keeps working while each publish stays a new, unique string. No fallback: a checkout
+// without .git fails to build rather than baking a colliding number.
+val upstreamVersionName = "0.5.15"
+val commitCount = providers.exec {
+    commandLine("git", "rev-list", "--count", "HEAD")
+}.standardOutput.asText.get().trim()
+
 // Release signing comes from keystore.properties (also untracked); without it, release builds use
 // the debug key so a sideloadable APK can still be produced. The play build is signed with the upload
 // key, upload* in the same file, and Google Play signs what it serves with the release key, so a
@@ -39,11 +58,13 @@ android {
         applicationId = "com.jeffarese.chompy"
         minSdk = 26
         targetSdk = 36
-        versionCode = 64
-        versionName = "0.5.15"
+        versionCode = commitCount.toInt()
+        versionName = "$upstreamVersionName.$commitCount"
         buildConfigField("String", "DEFAULT_HOSTS", "\"${defaultHosts.replace("\"", "")}\"")
         // Only release builds update themselves: others are signed with another key, so couldn't.
         buildConfigField("String", "UPDATE_REPO", "\"\"")
+        // The delta-OTA feed URL, baked per build type below: empty unless a build opts in.
+        buildConfigField("String", "UPDATE_URL", "\"\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The terminal engine, libghostty-vt, is built for 64-bit ARM only (scripts/build-libghostty.sh).
         ndk { abiFilters += "arm64-v8a" }
@@ -69,6 +90,11 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // This fork's OTA feed: the IPNS manifest scripts/publish-ota.nu publishes. A debug build
+            // is what the fork ships (host-baked, debug-key signed), so it is the build that updates.
+            buildConfigField("String", "UPDATE_URL", "\"$updateUrl\"")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -96,6 +122,8 @@ android {
         create("benchmark") {
             initWith(getByName("debug"))
             isDebuggable = false
+            // Instrumented benchmarks never update themselves mid-measure.
+            buildConfigField("String", "UPDATE_URL", "\"\"")
             // The release key where there is one, so it installs over a release build.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             matchingFallbacks += "release"
@@ -172,6 +200,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Delta-OTA downloads: patch from the installed build when the server can compute one
+    // (dev.txlab:ota-diff-android, repo in settings.gradle.kts), full APK otherwise.
+    implementation("dev.txlab:ota-diff-android:0.8.0")
     // Scans a pairing code without the camera permission: Play services draws the scanner.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")

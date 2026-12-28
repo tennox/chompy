@@ -166,12 +166,22 @@ class AppModel(
     /** The app's themes, for Settings to offer. */
     val themes = Themes(context)
 
-    /** The app's own updates, from its releases on GitHub. Off in builds that can't install them. */
+    /** The app's own updates: this fork's delta-OTA manifest in builds that bake one, upstream's
+     *  GitHub releases in release builds, and nothing in builds that can't install them. */
     val updater = Updater(
         context, scope,
-        BuildConfig.UPDATE_REPO.takeIf { it.isNotBlank() }?.let { repo ->
-            // Downloads need a read timeout, which the hosts' long-lived sockets go without.
-            ReleaseFeed(repo, http.newBuilder().readTimeout(30, TimeUnit.SECONDS).pingInterval(0, TimeUnit.SECONDS).build())
+        when {
+            BuildConfig.UPDATE_URL.isNotBlank() -> ManifestFeed.production(
+                context, BuildConfig.UPDATE_URL, "https://ucan.zt.ax",
+            )
+            BuildConfig.UPDATE_REPO.isNotBlank() -> {
+                // Downloads need a read timeout, which the hosts' long-lived sockets go without.
+                ReleaseFeed(
+                    BuildConfig.UPDATE_REPO,
+                    http.newBuilder().readTimeout(30, TimeUnit.SECONDS).pingInterval(0, TimeUnit.SECONDS).build(),
+                )
+            }
+            else -> null
         },
         untilAway = ::untilAway,
     )

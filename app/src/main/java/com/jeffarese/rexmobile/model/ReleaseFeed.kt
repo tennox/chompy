@@ -16,6 +16,32 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 
+/** Where the app gets its updates: a published version, and how to fetch it. */
+interface UpdateFeed {
+    /** The newest published version, or null when there is none. */
+    suspend fun latest(): Release?
+
+    /**
+     * Download [release] to [dest], reporting the bytes so far and the total, and check it against
+     * what the feed published. Blocking, called on an IO dispatcher.
+     */
+    suspend fun download(release: Release, dest: File, onProgress: (Long, Long) -> Unit)
+
+    /**
+     * [release]'s APK has been handed to Android for install: a delta feed records it as the base
+     * the next patch will be computed from. Called on success, not on a declined install — a base
+     * that turns out to be wrong costs one full download, never a failed update (the sha256 gate).
+     */
+    fun onInstalled(release: Release) {}
+
+    /**
+     * The running build IS [release] — the feed is up to date with this device. A delta feed checks
+     * here that its recorded diff base still describes the installed APK (an install that bypassed
+     * the feed, such as an adb sideload, orphans it and every later patch silently misses).
+     */
+    fun onUpToDate(release: Release) {}
+}
+
 /** A published version of the app: its APK and what changed. */
 data class Release(
     /** Such as "0.3.2", from a tag such as "v0.3.2". */
@@ -28,6 +54,8 @@ data class Release(
     val size: Long,
     /** The APK's SHA-256 in hex, when GitHub has it. */
     val sha256: String?,
+    /** The manifest feed's integer version, which takes precedence over [version] when present. */
+    val versionCode: Int? = null,
 ) {
     fun toJson(): String = buildJsonObject {
         put("version", version)
@@ -36,6 +64,7 @@ data class Release(
         put("apkName", apkName)
         put("size", size)
         sha256?.let { put("sha256", it) }
+        versionCode?.let { put("versionCode", it) }
     }.toString()
 
     companion object {
@@ -44,12 +73,13 @@ data class Release(
             Release(
                 o.str("version")!!, o.str("notes").orEmpty(), o.str("apkUrl")!!, o.str("apkName")!!,
                 o["size"]?.jsonPrimitive?.longOrNull ?: 0, o.str("sha256"),
+                o["versionCode"]?.jsonPrimitive?.longOrNull?.toInt(),
             )
         }.getOrNull()
     }
 }
 
-private fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.contentOrNull
+internal fun JsonObject.str(key: String) = this[key]?.jsonPrimitive?.contentOrNull
 
 /**
  * [a] against [b] number by number, so 0.10.0 is after 0.9.3; a leading "v" and anything after a
@@ -68,9 +98,9 @@ fun compareVersions(a: String, b: String): Int {
 }
 
 /** The app's releases on GitHub, in [repo] ("owner/name"), a public repository. */
-class ReleaseFeed(private val repo: String, private val http: OkHttpClient) {
-    /** The newest release with an APK, or null if there is none. Blocking. */
-    fun latest(): Release? {
+class ReleaseFeed(private val repo: String, private val http: OkHttpClient) : UpdateFeed {
+    /** The newest release with an APK, or null if there is none. Blocking, on an IO dispatcher. */
+    override suspend fun latest(): Release? {
         val request = Request.Builder().url("$API/repos/$repo/releases/latest")
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
@@ -88,7 +118,7 @@ class ReleaseFeed(private val repo: String, private val http: OkHttpClient) {
      * Download [release]'s APK to [dest], reporting the bytes so far and the total, and check it
      * against GitHub's SHA-256 when there is one. Blocking.
      */
-    fun download(release: Release, dest: File, onProgress: (Long, Long) -> Unit) {
+    override suspend fun download(release: Release, dest: File, onProgress: (Long, Long) -> Unit) {
         val request = Request.Builder().url(release.apkUrl).header("Accept", "application/octet-stream").build()
         val part = File(dest.path + ".part")
         val digest = MessageDigest.getInstance("SHA-256")
